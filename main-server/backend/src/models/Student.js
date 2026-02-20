@@ -2,23 +2,9 @@ import mongoose from "mongoose";
 
 const studentSchema = new mongoose.Schema(
   {
-    name: {
-      type: String,
-      required: true,
-    },
-    gender: {
-      type: String,
-      enum: ["male", "female"],
-      required: true,
-    },
-    className: {
-      type: String,
-      required: true,
-    },
-    age: {
-      type: Number,
-      required: true,
-    },
+    name: String,
+    age: Number,
+    gender: String,
   },
   { timestamps: true }
 );
