@@ -1,12 +1,15 @@
 import express from "express";
 import mongoose from "mongoose";
 import dotenv from "dotenv";
+import cors from "cors"; // <--- 1. IMPORT CORS DI SINI
 import webhookRoutes from "./routes/webhookRoutes.js";
 import studentRoutes from "./routes/studentRoutes.js";
 
 dotenv.config();
 
 const app = express();
+
+app.use(cors()); // <--- 2. PASANG CORS DI SINI (Harus sebelum rute API)
 app.use(express.json());
 
 app.use("/api/webhook", webhookRoutes);

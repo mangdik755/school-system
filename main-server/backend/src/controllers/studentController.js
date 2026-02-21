@@ -1,156 +1,100 @@
 import Student from "../models/Student.js";
-import axios from "axios";
+import axios from "axios"; 
 
-/* =========================
-   CREATE
-========================= */
-export const createStudent = async (req, res) => {
-  try {
-    const { name, age, gender, className } = req.body;
+// URL Webhook untuk masing-masing Client
+const WEBHOOK_MALE = "http://localhost:6001/api/webhook/male";
+const WEBHOOK_FEMALE = "http://localhost:7001/api/webhook/female";
 
-    const student = await Student.create({
-      name,
-      age,
-      className,
-      gender: gender.toLowerCase(),
-    });
-
-    console.log("Student created:", student);
-
-    // ===== WEBHOOK =====
-    if (student.gender === "male") {
-      try {
-        await axios.post(process.env.CLIENT_1_WEBHOOK, {
-          action: "create",
-          student: student,
-        });
-        console.log("Sent to Male Service");
-      } catch (err) {
-        console.error("Male webhook failed:", err.message);
-      }
-    }
-
-    if (student.gender === "female") {
-      try {
-        await axios.post(process.env.CLIENT_2_WEBHOOK, {
-          action: "create",
-          student: student,
-        });
-        console.log("Sent to Female Service");
-      } catch (err) {
-        console.error("Female webhook failed:", err.message);
-      }
-    }
-
-    res.status(201).json(student);
-  } catch (error) {
-    console.error(error);
-    res.status(500).json({ message: "Server Error" });
-  }
-};
-
-/* =========================
-   GET ALL
-========================= */
+// 1. Ambil semua data siswa
 export const getStudents = async (req, res) => {
   try {
-    const students = await Student.find().sort({ createdAt: -1 });
-    res.json(students);
+    const students = await Student.find();
+    res.status(200).json(students);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-/* =========================
-   GET BY ID
-========================= */
+// 2. Ambil satu data siswa berdasarkan ID
 export const getStudentById = async (req, res) => {
   try {
     const student = await Student.findById(req.params.id);
-    res.json(student);
+    if (!student) return res.status(404).json({ message: "Siswa tidak ditemukan" });
+    res.status(200).json(student);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-/* =========================
-   UPDATE
-========================= */
+// 3. Tambah data siswa baru
+export const createStudent = async (req, res) => {
+  try {
+    const newStudent = new Student(req.body);
+    const savedStudent = await newStudent.save();
+
+    // KIRIM WEBHOOK CREATE KE SERVER YANG RELEVAN
+    try {
+      if (savedStudent.gender === "male") {
+        await axios.post(WEBHOOK_MALE, { action: "create", student: savedStudent });
+        console.log("✅ Webhook Create terkirim ke Client Male");
+      } else if (savedStudent.gender === "female") {
+        await axios.post(WEBHOOK_FEMALE, { action: "create", student: savedStudent });
+        console.log("✅ Webhook Create terkirim ke Client Female");
+      }
+    } catch (err) {
+      console.log("⚠️ Gagal kirim webhook create:", err.message);
+    }
+
+    res.status(201).json(savedStudent);
+  } catch (error) {
+    res.status(400).json({ message: error.message });
+  }
+};
+
+// 4. Update data siswa
 export const updateStudent = async (req, res) => {
   try {
-    const { name, age, gender, className } = req.body;
-
     const updatedStudent = await Student.findByIdAndUpdate(
       req.params.id,
-      {
-        name,
-        age,
-        className,
-        gender: gender.toLowerCase(),
-      },
+      req.body,
       { new: true }
     );
+    if (!updatedStudent) return res.status(404).json({ message: "Data tidak ditemukan" });
 
-    console.log("Student updated:", updatedStudent);
-
-    // ===== WEBHOOK =====
-    if (updatedStudent.gender === "male") {
-      try {
-        await axios.post(process.env.CLIENT_1_WEBHOOK, {
-          action: "update",
-          student: updatedStudent,
-        });
-        console.log("Update sent to Male Service");
-      } catch (err) {
-        console.error("Male update webhook failed:", err.message);
-      }
+    // KIRIM WEBHOOK UPDATE KE KEDUA SERVER
+    // Kita kirim ke keduanya karena ada kemungkinan gender berubah (misal: Male jadi Female)
+    // Logika di Client akan otomatis menghapus jika gender tidak cocok
+    try {
+      await axios.post(WEBHOOK_MALE, { action: "update", student: updatedStudent });
+      await axios.post(WEBHOOK_FEMALE, { action: "update", student: updatedStudent });
+      console.log("✅ Webhook Update terkirim ke Male & Female Server");
+    } catch (err) {
+      console.log("⚠️ Gagal kirim webhook update:", err.message);
     }
 
-    if (updatedStudent.gender === "female") {
-      try {
-        await axios.post(process.env.CLIENT_2_WEBHOOK, {
-          action: "update",
-          student: updatedStudent,
-        });
-        console.log("Update sent to Female Service");
-      } catch (err) {
-        console.error("Female update webhook failed:", err.message);
-      }
-    }
-
-    res.json(updatedStudent);
+    res.status(200).json(updatedStudent);
   } catch (error) {
-    res.status(500).json({ message: error.message });
+    res.status(400).json({ message: error.message });
   }
 };
 
-/* =========================
-   DELETE
-========================= */
+// 5. Hapus data siswa
 export const deleteStudent = async (req, res) => {
   try {
-    await Student.findByIdAndDelete(req.params.id);
+    const deletedStudent = await Student.findByIdAndDelete(req.params.id);
+    if (!deletedStudent) return res.status(404).json({ message: "Data tidak ditemukan" });
 
-    // ===== WEBHOOK =====
+    // KIRIM WEBHOOK DELETE KE KEDUA SERVER
     try {
-      await axios.post(process.env.CLIENT_1_WEBHOOK, {
-        action: "delete",
-        studentId: req.params.id,
-      });
+      const payload = { action: "delete", studentId: req.params.id };
+      await axios.post(WEBHOOK_MALE, payload);
+      await axios.post(WEBHOOK_FEMALE, payload);
+      console.log("✅ Webhook Delete terkirim ke Male & Female Server");
     } catch (err) {
-      console.error("Male delete webhook failed:", err.message);
+      console.log("⚠️ Gagal kirim webhook delete:", err.message);
     }
 
-    try {
-      await axios.post(process.env.CLIENT_2_WEBHOOK, {
-        action: "delete",
-        studentId: req.params.id,
-      });
-    } catch (err) {
-      console.error("Female delete webhook failed:", err.message);
-    }
-
-    res.json({ message: "Student deleted" });
+    res.status(200).json({ message: "Data siswa berhasil dihapus!" });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
