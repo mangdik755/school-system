@@ -32,7 +32,6 @@ export const createStudent = async (req, res) => {
     const newStudent = new Student(req.body);
     const savedStudent = await newStudent.save();
 
-    // KIRIM WEBHOOK CREATE KE SERVER YANG RELEVAN
     try {
       if (savedStudent.gender === "male") {
         await axios.post(WEBHOOK_MALE, { action: "create", student: savedStudent });
@@ -61,9 +60,6 @@ export const updateStudent = async (req, res) => {
     );
     if (!updatedStudent) return res.status(404).json({ message: "Data tidak ditemukan" });
 
-    // KIRIM WEBHOOK UPDATE KE KEDUA SERVER
-    // Kita kirim ke keduanya karena ada kemungkinan gender berubah (misal: Male jadi Female)
-    // Logika di Client akan otomatis menghapus jika gender tidak cocok
     try {
       await axios.post(WEBHOOK_MALE, { action: "update", student: updatedStudent });
       await axios.post(WEBHOOK_FEMALE, { action: "update", student: updatedStudent });
@@ -84,7 +80,6 @@ export const deleteStudent = async (req, res) => {
     const deletedStudent = await Student.findByIdAndDelete(req.params.id);
     if (!deletedStudent) return res.status(404).json({ message: "Data tidak ditemukan" });
 
-    // KIRIM WEBHOOK DELETE KE KEDUA SERVER
     try {
       const payload = { action: "delete", studentId: req.params.id };
       await axios.post(WEBHOOK_MALE, payload);
@@ -95,6 +90,18 @@ export const deleteStudent = async (req, res) => {
     }
 
     res.status(200).json({ message: "Data siswa berhasil dihapus!" });
+  } catch (error) {
+    res.status(500).json({ message: error.message });
+  }
+};
+
+// --- TAMBAHKAN FUNGSI SINKRONISASI INI ---
+// 6. Sinkronisasi data berdasarkan Gender (Tahan Banting)
+export const syncStudentsByGender = async (req, res) => {
+  try {
+    const { gender } = req.params;
+    const students = await Student.find({ gender: gender });
+    res.status(200).json(students);
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
